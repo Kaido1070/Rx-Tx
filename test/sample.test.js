@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readManifest,safeImage,image} from "../lib/sample.js";
+test("fixed chapter only and exact allowed image hosts",async()=>{
+  assert.equal(safeImage("https://cdn.fareeqx.com/a.jpg"),true);
+  assert.equal(safeImage("https://cdn.fareeqx.com.evil.example/a.jpg"),false);
+  await assert.rejects(()=>readManifest("999",()=>assert.fail("no fetch")),e=>e.code==="SAMPLE_NOT_ALLOWED");
+  const data=await readManifest("744",async()=>new Response('<div class="image_list"><canvas data-src="https://cdn.fareeqx.com/page.jpg"></canvas></div>'));
+  assert.equal(data.pages.length,1);
+  const buf=Buffer.from([255,216,255,0,1,2,3,4,5,6,7,8]);
+  const output=await image(data,0,async()=>new Response(buf));
+  assert.deepEqual(output.buffer,buf);
+  await assert.rejects(()=>image(data,0,async()=>new Response("<html>not an image</html>")),e=>e.code==="INVALID_IMAGE_BYTES");
+});
+test("reject unknown image hosts, blocks, and empty readers",async()=>{
+  await assert.rejects(()=>readManifest("744",async()=>new Response('<div class="image_list"><img src="https://evil.example/x.jpg"></div>')),e=>e.code==="UNAPPROVED_IMAGE_HOST");
+  await assert.rejects(()=>readManifest("744",async()=>new Response("blocked",{status:403})),e=>e.code==="UPSTREAM_HTTP_403");
+  await assert.rejects(()=>readManifest("744",async()=>new Response("<html>empty</html>")),e=>e.code==="NO_READER_PAGES");
+});
