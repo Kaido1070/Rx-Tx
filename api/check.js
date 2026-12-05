@@ -1,5 +1,9 @@
-import { authorized, diagnose } from "../lib/diagnostic.js";
+import { diagnose } from "../lib/diagnostic.js";
 
+// Public, fixed-target trial only. Share recent results and coalesce concurrent
+// calls in the same instance; no arbitrary URLs, no image or content relay.
+let cached;
+let pending;
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("X-Content-Type-Options","nosniff");
@@ -7,12 +11,20 @@ export default async function handler(req,res) {
     res.setHeader("Allow","GET");
     return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
   }
-  if (!authorized(req.headers.authorization,process.env.RX_TX_KEY)) {
-    return res.status(401).json({error:"UNAUTHORIZED"});
-  }
   if (process.env.TEAMX_ACCESS_APPROVED !== "true") {
     return res.status(503).json({error:"SOURCE_APPROVAL_REQUIRED"});
   }
-  const result = await diagnose();
-  return res.status(result.ok ? 200 : 502).json(result);
+  const now = Date.now();
+  if (!cached || now >= cached.until) {
+    if (!pending) {
+      pending = diagnose().then(result => {
+        cached = {result,until:Date.now()+120000};
+      }).finally(() => { pending = undefined; });
+    }
+    await pending;
+  }
+  // CDN caching further reduces repeated calls across instances. Never returns
+  // credentials or upstream page contents, only fixed-route diagnostic metadata.
+  res.setHeader("Vercel-CDN-Cache-Control","public, s-maxage=120");
+  return res.status(cached.result.ok ? 200 : 502).json(cached.result);
 }
