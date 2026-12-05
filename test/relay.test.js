@@ -37,3 +37,8 @@ test("redirect cannot escape allowlist",async()=>{
   await createRelay(async()=>new Response(null,{status:302,headers:{location:"https://example.com/"} }),env)(req({kind:"html",url:target}),res);
   assert.equal(res.code,502);
 });
+test("gif and avif bytes are recognised as images",async()=>{
+  const { rasterType } = await import("../lib/sample.js");
+  assert.equal(rasterType(Buffer.from("GIF89a\0\0\0\0\0\0","ascii")),"image/gif");
+  assert.equal(rasterType(Buffer.concat([Buffer.from([0,0,0,28]),Buffer.from("ftypavif\0\0\0\0","ascii")])),"image/avif");
+});

@@ -83,7 +83,7 @@ export function createRelay(fetcher = (...args) => fetch(...args), env = process
 
     try {
       const upstream = await fetcher(target.href, {
-        method: "GET", redirect: "manual", signal: AbortSignal.timeout(7000),
+        method: "GET", redirect: "manual", signal: AbortSignal.timeout(9000),
         headers: {
           Accept: kind === "html" ? "text/html,application/xhtml+xml" : "image/jpeg,image/png,image/webp",
           "User-Agent": "Rx-Tx authorized Rany integration/1.0",
