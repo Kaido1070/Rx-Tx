@@ -10,7 +10,7 @@ function response() {
 }
 const req = (query, auth = "Bearer "+secret) => ({method:"GET",headers:{authorization:auth},query});
 test("only exact source routes and hosts are allowed",()=>{
-  for (const url of [target,"https://fareeqx.com/","https://fareeqx.com/series?page=2","https://fareeqx.com/ajax/search?keyword=abc","https://fareeqx.com/series/demo/114.3"]) assert.ok(pageTarget(url),url);
+  for (const url of [target,"https://fareeqx.com/","https://fareeqx.com/series?page=2","https://fareeqx.com/ajax/search?keyword=abc","https://fareeqx.com/series/demo/114.3","https://fareeqx.com/series/%D9%85%D8%A7%D9%86%D8%AC%D8%A7/1"]) assert.ok(pageTarget(url),url);
   for (const url of ["https://evil.test/series/demo","https://fareeqx.com/admin","https://fareeqx.com/series/demo?token=x","https://fareeqx.com/series/a%2Fb","http://fareeqx.com/series/demo","https://fareeqx.com:123/series/demo"]) assert.equal(pageTarget(url),null,url);
   assert.ok(imageTarget("https://cdn.fareeqx.com/images/page.jpg"));
   assert.equal(imageTarget("https://fareeqx.com.evil.test/image.jpg"),null);

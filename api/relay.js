@@ -24,7 +24,7 @@ export function pageTarget(value) {
     return keys.length === 1 && keys[0] === "keyword" &&
       url.searchParams.get("keyword").length <= 250 ? url : null;
   }
-  if (!/^(?:\/|\/series(?:\/[^/%?#]+(?:%[0-9a-f]{2}[^/%?#]*)*(?:\/\d+(?:\.\d+)?)?)?)$/i.test(path)) return null;
+  if (!/^(?:\/|\/series(?:\/(?:[^/%?#]|%[0-9a-f]{2})+(?:\/\d+(?:\.\d+)?)?)?)$/i.test(path)) return null;
   // Reject encoded separators or dot-segments, even when a source path is encoded.
   if (/%(?:2f|5c|00|25)/i.test(path) || path.includes("\\")) return null;
   if (keys.length === 0) return url;
