@@ -8,6 +8,9 @@
     },
     "api/sample-image.js": {
       "maxDuration": 20
+    },
+    "api/relay.js": {
+      "maxDuration": 20
     }
   }
 }

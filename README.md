@@ -14,3 +14,6 @@ Returns HTTP status, elapsed time and challenge indicator, not upstream HTML. St
 No secrets in Git. No public image relay. If denied, contact Team-X to authorize the deployment or provide an approved API.
 
 `npm test` runs offline tests without dependencies. Rany's main repository remains unchanged. Add the series/chapter integration only after approved connectivity succeeds.
+
+## Proposed Rany integration (disabled until approved and configured)
+The private GET /api/relay endpoint is for Rany's server only. It accepts kind=html or image, an exact Team-X URL, and an optional approved source referer. It requires TEAMX_ACCESS_APPROVED=true and RX_TX_SHARED_SECRET (at least 32 characters; same secret on Rany). Do not put the secret in client code. No automatic fallback around upstream denials, no cookies or arbitrary hosts, no shared public cache. Images are original JPEG/PNG/WebP bytes; files above 4.2 MB return a bounded error, not a lower-quality image. HTML is limited to 2.5 MB. Verify with an approved source deployment and a Rany preview before production.
