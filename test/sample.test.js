@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readManifest,safeImage,image,verify} from "../lib/sample.js";
+import {readManifest,safeImage,image,verify,openImage} from "../lib/sample.js";
 test("fixed chapter only and exact allowed image hosts",async()=>{
   assert.equal(safeImage("https://cdn.fareeqx.com/a.jpg"),true);
   assert.equal(safeImage("https://cdn.fareeqx.com.evil.example/a.jpg"),false);
@@ -33,4 +33,14 @@ test("944 and 945 accept a bounded manifest above the old 12-page limit",async()
 test("reject manifests above the new bounded cap",async()=>{
   const html='<div class="image_list">'+Array.from({length:101},(_,i)=>'<canvas data-src="https://cdn.fareeqx.com/'+i+'.jpg"></canvas>').join('')+'</div>';
   await assert.rejects(()=>readManifest("944",async()=>new Response(html)),e=>e.code==="SAMPLE_PAGE_LIMIT");
+});
+
+test("streams image larger than old Vercel buffer cap byte-for-byte",async()=>{
+  const data={url:"https://fareeqx.com/series/demonic-emperor/945",pages:[{url:"https://cdn.fareeqx.com/large.jpg"}]};
+  const buf=Buffer.alloc(5_100_000,123);buf.set([255,216,255]);
+  const fetcher=async()=>new Response(new ReadableStream({start(c){c.enqueue(buf.subarray(0,4));c.enqueue(buf.subarray(4,100_000));c.enqueue(buf.subarray(100_000));c.close();}}),{headers:{"content-length":String(buf.length)}});
+  const r=await openImage(data,0,fetcher);assert.equal(r.type,"image/jpeg");assert.equal(r.length,buf.length);
+  const parts=[];for await(const part of r.chunks)parts.push(part);assert.deepEqual(Buffer.concat(parts),buf);
+  assert.deepEqual(await verify(data,0,fetcher),[{page:1,ok:true,bytes:buf.length,type:"image/jpeg"}]);
+  await assert.rejects(()=>openImage(data,0,async()=>new Response(buf,{headers:{"content-length":"24000001"}})),e=>e.code==="BODY_TOO_LARGE");
 });
