@@ -14,6 +14,6 @@ test("fixed chapter only and exact allowed image hosts",async()=>{
 });
 test("reject unknown image hosts, blocks, and empty readers",async()=>{
   await assert.rejects(()=>readManifest("744",async()=>new Response('<div class="image_list"><img src="https://evil.example/x.jpg"></div>')),e=>e.code==="UNAPPROVED_IMAGE_HOST");
-  await assert.rejects(()=>readManifest("744",async()=>new Response("blocked",{status:403})),e=>e.code==="UPSTREAM_HTTP_403");
+  await assert.rejects(()=>readManifest("744",async()=>new Response("blocked",{status:403})),e=>e.code==="UPSTREAM_BLOCKED");
   await assert.rejects(()=>readManifest("744",async()=>new Response("<html>empty</html>")),e=>e.code==="NO_READER_PAGES");
 });
