@@ -205,3 +205,31 @@ test("latest feed: only series with unseen or newly unlocked chapters", async ()
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("bounded series load continues in later calls without losing chapters", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rxtx-"));
+  try {
+    const base = "https://fareeqx.com/series/demo";
+    const pager = `<ul class="pagination"><a class="page-link" href="${base}?page=3">3</a></ul>`;
+    const routes = {
+      [base]: `<div class="author-info-title"><h1>Demo</h1></div>${card(6)}${card(5)}${pager}`,
+      [`${base}?page=2`]: card(4) + card(3),
+      [`${base}?page=3`]: card(2) + card(1),
+    };
+    const site = fakeSite(routes);
+    const client = createClient({ ...quiet, fetcher: site.fetcher });
+    const store = createStore(dir);
+    let d = await crawlSeries(client, store, "demo", { maxPages: 2 });
+    assert.deepEqual(d.partial, { nextPage: 3, lastPage: 3 });
+    assert.equal(d.title, "Demo");
+    assert.equal(d.chapterCount, 4);
+    site.calls.length = 0;
+    d = await crawlSeries(client, store, "demo", { maxPages: 2, freshHours: 24 });
+    assert.deepEqual(site.calls, [`${base}?page=3`], "continues where it stopped, even if fresh");
+    assert.equal(d.partial, undefined);
+    assert.equal(d.title, "Demo");
+    assert.deepEqual(d.chapters.map((c) => c.number), ["6", "5", "4", "3", "2", "1"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

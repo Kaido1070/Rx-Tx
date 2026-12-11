@@ -85,7 +85,22 @@ const statsEl = document.getElementById("stats");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString("ar", { year: "numeric", month: "short", day: "numeric" }) : "";
 const nf = new Intl.NumberFormat("ar");
-const api = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(r.status === 404 ? "غير موجود" : "خطأ " + r.status); return r.json(); };
+const ERRORS = {
+  NOT_FOUND: "غير موجود",
+  BUSY: "الخادم مشغول بطلبات أخرى، حاول بعد ثوانٍ",
+  UPSTREAM_PAUSED: "الجلب من المصدر متوقف مؤقتاً، المتاح الآن هو المحفوظ فقط",
+  UPSTREAM_ERROR: "تعذر الوصول للمصدر، حاول لاحقاً",
+  LOADING: "قائمة الفصول ما زالت تُجهَّز، حاول بعد ثوانٍ",
+  SOURCE_APPROVAL_REQUIRED: "الخدمة غير مفعلة بعد",
+};
+const api = async (p) => {
+  const r = await fetch(p);
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(ERRORS[body.error] || "خطأ " + r.status);
+  }
+  return r.json();
+};
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -110,7 +125,8 @@ async function home() {
     catalogue = await api("/api/series");
   }
   const list = catalogue.series;
-  statsEl.textContent = `${nf.format(list.length)} عمل · ${nf.format(list.reduce((a, s) => a + (s.chapterCount || 0), 0))} فصل`;
+  const chapterTotal = list.reduce((a, s) => a + (s.chapterCount || 0), 0);
+  statsEl.textContent = `${nf.format(list.length)} عمل` + (chapterTotal ? ` · ${nf.format(chapterTotal)} فصل` : "");
   const types = [...new Set(list.map((s) => s.type).filter(Boolean))].sort();
   const statuses = [...new Set(list.map((s) => s.status).filter(Boolean))].sort();
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
@@ -136,13 +152,13 @@ async function home() {
     if (homeState.sort === "name") items = [...items].sort((a, b) => a.title.localeCompare(b.title, "ar"));
     const grid = document.getElementById("grid");
     if (!items.length) {
-      grid.innerHTML = `<p class="empty" style="grid-column:1/-1">${list.length ? "لا توجد نتائج" : "لا توجد بيانات بعد. شغّل: npm run crawl -- all"}</p>`;
+      grid.innerHTML = `<p class="empty" style="grid-column:1/-1">${list.length ? "لا توجد نتائج" : "لا توجد بيانات بعد. شغّل: npm run crawl -- list"}</p>`;
       document.getElementById("moreBox").innerHTML = "";
       return;
     }
     grid.innerHTML = items.slice(0, shown).map((s) => {
       const last = store.get("last:" + s.slug, null);
-      const meta = s.crawled ? `${nf.format(s.chapterCount)} فصل${s.updated ? " · " + fmtDate(s.updated) : ""}` : "لم تُسحب فصوله بعد";
+      const meta = s.crawled ? `${nf.format(s.chapterCount)} فصل${s.updated ? " · " + fmtDate(s.updated) : ""}` : (s.type || "");
       return `<a class="card" href="#/s/${encodeURIComponent(s.slug)}">
         <div class="cover">${coverImg(s.cover, s.title)}${s.latest ? `<span class="badge">${esc(s.latest)}</span>` : ""}</div>
         <div class="t">${esc(s.title)}</div>
@@ -158,16 +174,24 @@ async function home() {
   render();
 }
 
-async function series(slug) {
-  app.innerHTML = `<p class="note">جاري التحميل…</p>`;
+let seriesFilter = { slug: "", text: "" };
+async function series(slug, { background = false } = {}) {
+  // Background refreshes (long lists loading in chunks) keep the current view.
+  if (!background) app.innerHTML = `<p class="note">جاري تحميل العمل…</p>`;
+  const here = location.hash;
   const s = await api("/api/series/" + encodeURIComponent(slug));
+  if (location.hash !== here) return;
+  const scrollY = window.scrollY;
   document.title = s.title + " — مكتبة Team-X";
   const read = new Set(store.get(readKey(slug), []));
   const last = store.get("last:" + slug, null);
   let asc = store.get("asc", false);
-  let filter = "";
-  const firstReadable = [...s.chapters].reverse().find((c) => c.pageCount);
-  const latestReadable = s.chapters.find((c) => c.pageCount);
+  if (seriesFilter.slug !== slug) seriesFilter = { slug, text: "" };
+  let filter = seriesFilter.text;
+  // Image lists are fetched on first open, so every unlocked chapter is readable.
+  const readable = (c) => !c.locked && !c.missing;
+  const firstReadable = [...s.chapters].reverse().find(readable);
+  const latestReadable = s.chapters.find(readable);
   const info = [s.type, s.status, s.artist && "الرسام: " + s.artist, s.author && "المؤلف: " + s.author].filter(Boolean);
   const link = (c) => c ? `#/r/${encodeURIComponent(slug)}/${encodeURIComponent(c.number)}` : "";
   app.innerHTML = `
@@ -178,6 +202,7 @@ async function series(slug) {
         <h1>${esc(s.title)}</h1>
         <div class="chips">${info.map((t) => `<span class="chip acc">${esc(t)}</span>`).join("")}${(s.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
         ${s.description ? `<p class="desc">${esc(s.description)}</p>` : ""}
+        ${s.partial ? `<p class="chip acc" style="display:inline-block" role="status">جاري تحميل باقي الفصول (${nf.format(s.partial.nextPage - 1)} من ${nf.format(s.partial.lastPage)} صفحات)…</p>` : ""}
         <p style="color:var(--muted);font-size:13px;margin:6px 0">${nf.format(s.chapters.length)} فصل${s.chapters.filter((c) => c.locked).length ? ` · ${nf.format(s.chapters.filter((c) => c.locked).length)} مقفل` : ""}${s.crawledAt ? ` · آخر سحب ${fmtDate(s.crawledAt)}` : ""}</p>
         <div class="actions">
           ${last && s.chapters.some((c) => String(c.number) === last) ? `<a class="btn" href="#/r/${encodeURIComponent(slug)}/${encodeURIComponent(last)}">أكمل من الفصل ${esc(last)}</a>` : ""}
@@ -188,9 +213,9 @@ async function series(slug) {
       </div>
     </section>
     ${s.chapters.length ? `<div class="controls">
-      <input id="cq" type="search" inputmode="numeric" placeholder="رقم أو عنوان الفصل…" aria-label="ابحث في الفصول">
+      <input id="cq" type="search" inputmode="numeric" placeholder="رقم أو عنوان الفصل…" aria-label="ابحث في الفصول" value="${esc(filter)}">
       <button class="btn ghost" id="order"></button>
-    </div>` : `<p class="note">لم تُسحب فصول هذا العمل بعد. شغّل: npm run crawl -- all --series ${esc(slug)}</p>`}
+    </div>` : `<p class="note">لا توجد فصول متاحة لهذا العمل حالياً.</p>`}
     <ul class="chapters" id="chapters"></ul>`;
   const list = document.getElementById("chapters");
   const orderBtn = document.getElementById("order");
@@ -203,21 +228,26 @@ async function series(slug) {
     list.innerHTML = items.map((c) => {
       const tags = [
         c.locked ? `<span class="tag lock">🔒 مقفل</span>` : "",
-        !c.locked && !c.pageCount ? `<span class="tag wait">لم تُسحب صوره</span>` : "",
+        c.missing ? `<span class="tag wait">محذوف من المصدر</span>` : "",
         String(c.number) === last ? `<span class="tag last">آخر ما قرأت</span>` : "",
       ].join("");
       const inner = `<span class="num">الفصل ${esc(c.number)}</span><span class="ct">${esc(c.title || "")}</span>${tags}<span class="d">${fmtDate(c.date)}</span>`;
       const cls = read.has(String(c.number)) ? ' class="read"' : "";
-      return c.pageCount ? `<li${cls}><a href="${link(c)}">${inner}</a></li>` : `<li${cls}><div>${inner}</div></li>`;
+      return readable(c) ? `<li${cls}><a href="${link(c)}">${inner}</a></li>` : `<li${cls}><div>${inner}</div></li>`;
     }).join("") || `<li><div class="ct" style="color:var(--muted)">لا يوجد فصل بهذا الرقم</div></li>`;
   };
-  document.getElementById("cq")?.addEventListener("input", (e) => { filter = e.target.value; render(); });
+  document.getElementById("cq")?.addEventListener("input", (e) => { filter = seriesFilter.text = e.target.value; render(); });
   orderBtn?.addEventListener("click", () => { asc = !asc; store.set("asc", asc); render(); });
   render();
+  if (background) window.scrollTo(0, scrollY);
+  if (s.partial) {
+    // The server loads long chapter lists in chunks; ask for the next chunk.
+    setTimeout(() => { if (location.hash === here) series(slug, { background: true }).catch(() => {}); }, 1500);
+  }
 }
 
 async function reader(slug, number) {
-  app.innerHTML = `<p class="note">جاري التحميل…</p>`;
+  app.innerHTML = `<p class="note">جاري تحميل الفصل…</p>`;
   const c = await api(`/api/chapter/${encodeURIComponent(slug)}/${encodeURIComponent(number)}`);
   document.title = `${c.title} — الفصل ${c.number}`;
   const to = (n) => n !== undefined ? `#/r/${encodeURIComponent(slug)}/${encodeURIComponent(n)}` : "";
@@ -231,7 +261,7 @@ async function reader(slug, number) {
       ${nav}
     </div>
     <div class="pages" id="pages">${c.locked ? `<p class="note">هذا الفصل مقفل (مدفوع) في الموقع.</p>`
-      : !c.pages.length ? `<p class="note">صور هذا الفصل لم تُسحب بعد. شغّل: npm run crawl -- pages --series ${esc(slug)}</p>` : ""}</div>
+      : !c.pages.length ? `<p class="note">لا توجد صور لهذا الفصل في المصدر.</p>` : ""}</div>
     <div class="end">${nav}</div>`;
   const box = document.getElementById("pages");
   c.pages.forEach((src, i) => {

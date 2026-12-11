@@ -8,6 +8,28 @@
     },
     "api/sample-image.js": {
       "maxDuration": 20
+    },
+    "api/library.js": {
+      "maxDuration": 30,
+      "includeFiles": "{data/series.json,lib/viewer.html}"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/library?p=/"
+    },
+    {
+      "source": "/api/series",
+      "destination": "/api/library?p=/api/series"
+    },
+    {
+      "source": "/api/series/:slug",
+      "destination": "/api/library?p=/api/series/:slug"
+    },
+    {
+      "source": "/api/chapter/:slug/:number",
+      "destination": "/api/library?p=/api/chapter/:slug/:number"
+    }
+  ]
 }
