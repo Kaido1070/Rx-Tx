@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>مكتبة Team-X</title>
+<style>
+:root{--bg:#141518;--card:#1d1f24;--line:#2c2f36;--text:#ececec;--muted:#9aa0a8;--accent:#d8bc94;--lock:#e4334c;--ok:#5fb37b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif}
+a{color:inherit;text-decoration:none}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:auto;padding:0 16px}
+header.top{position:sticky;top:0;z-index:5;background:rgba(20,21,24,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:12px;min-height:58px}
+.brand{color:var(--accent);font-weight:700;font-size:19px;white-space:nowrap}
+.stats{color:var(--muted);font-size:13px;margin-inline-start:auto;white-space:nowrap}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 14px}
+.controls input{flex:1 1 260px}
+input,select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:40px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding-bottom:40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s}
+.card:hover{border-color:var(--accent)}
+.cover{aspect-ratio:3/4;background:#24262c center/cover no-repeat;position:relative}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.badge{position:absolute;top:6px;inset-inline-start:6px;background:rgba(0,0,0,.72);border-radius:6px;padding:1px 7px;font-size:12px}
+.card .t{padding:8px 10px 2px;font-weight:600;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .m{padding:0 10px 9px;color:var(--muted);font-size:12px}
+.more{display:block;margin:0 auto 40px;padding:10px 26px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.empty{color:var(--muted);text-align:center;padding:60px 10px}
+.series-head{display:grid;grid-template-columns:200px 1fr;gap:22px;margin:22px 0}
+.series-head img{width:100%;border-radius:10px;display:block;background:#24262c}
+.series-head h1{margin:0 0 6px;font-size:26px;line-height:1.3}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:13px;color:var(--muted)}
+.chip.acc{border-color:var(--accent);color:var(--accent)}
+.desc{color:#c9cdd2;max-width:75ch;white-space:pre-line}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#141518;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}
+.btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:500}
+.btn[aria-disabled=true]{opacity:.4;pointer-events:none}
+.chapters{list-style:none;margin:0 0 40px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.chapters li a,.chapters li>div{display:flex;gap:12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.chapters li:last-child a,.chapters li:last-child>div{border-bottom:0}
+.chapters li a:hover{background:#1b1d22}
+.chapters .num{font-weight:700;min-width:84px}
+.chapters .ct{flex:1;color:#c9cdd2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chapters .d{color:var(--muted);font-size:13px;white-space:nowrap}
+.chapters .read .num,.chapters .read .ct{color:var(--muted)}
+.tag{font-size:12px;border-radius:6px;padding:0 7px;white-space:nowrap}
+.tag.lock{background:rgba(228,51,76,.15);color:#ff8a9a}
+.tag.wait{background:rgba(154,160,168,.15);color:var(--muted)}
+.tag.last{background:rgba(95,179,123,.16);color:#8fd6a6}
+.reader-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0}
+.reader-bar .title{flex:1;min-width:180px}
+.reader-bar .title small{display:block;color:var(--muted)}
+.pages{max-width:860px;margin:0 auto}
+.pages img{display:block;width:100%;height:auto;min-height:200px;background:#1b1d22}
+.pages img.loaded{min-height:0;background:none}
+.pages .fail{color:var(--muted);text-align:center;padding:30px;border:1px dashed var(--line)}
+.end{display:flex;justify-content:center;gap:10px;padding:24px 0 60px}
+.note{color:var(--muted);text-align:center;padding:40px 10px}
+.back{color:var(--accent)}
+@media (max-width:640px){
+  .series-head{grid-template-columns:1fr}
+  .series-head img{max-width:220px;margin:auto}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+  .stats{display:none}
+  .chapters .d{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#/">مكتبة Team-X</a>
+  <span class="stats" id="stats"></span>
+</div></header>
+<main class="wrap" id="app" aria-live="polite"></main>
+<script>
+"use strict";
+const app = document.getElementById("app");
+const statsEl = document.getElementById("stats");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString("ar", { year: "numeric", month: "short", day: "numeric" }) : "";
+const nf = new Intl.NumberFormat("ar");
+const api = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(r.status === 404 ? "غير موجود" : "خطأ " + r.status); return r.json(); };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const readKey = (slug) => "read:" + slug;
+const markRead = (slug, number) => {
+  const read = new Set(store.get(readKey(slug), []));
+  read.add(String(number));
+  store.set(readKey(slug), [...read]);
+  store.set("last:" + slug, String(number));
+};
+const coverImg = (src, alt) => src ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+
+let catalogue;
+let homeState = store.get("home", { q: "", type: "", status: "", sort: "updated" });
+let shown = 60;
+
+async function home() {
+  document.title = "مكتبة Team-X";
+  if (!catalogue) {
+    app.innerHTML = `<p class="note">جاري التحميل…</p>`;
+    catalogue = await api("/api/series");
+  }
+  const list = catalogue.series;
+  statsEl.textContent = `${nf.format(list.length)} عمل · ${nf.format(list.reduce((a, s) => a + (s.chapterCount || 0), 0))} فصل`;
+  const types = [...new Set(list.map((s) => s.type).filter(Boolean))].sort();
+  const statuses = [...new Set(list.map((s) => s.status).filter(Boolean))].sort();
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+  app.innerHTML = `
+    <div class="controls" role="search">
+      <input id="q" type="search" placeholder="ابحث باسم العمل…" value="${esc(homeState.q)}" aria-label="بحث">
+      <select id="type" aria-label="النوع">${opt("", "كل الأنواع", homeState.type)}${types.map((t) => opt(t, t, homeState.type)).join("")}</select>
+      <select id="status" aria-label="الحالة">${opt("", "كل الحالات", homeState.status)}${statuses.map((t) => opt(t, t, homeState.status)).join("")}</select>
+      <select id="sort" aria-label="الترتيب">
+        ${opt("updated", "آخر تحديث", homeState.sort)}${opt("chapters", "الأكثر فصولاً", homeState.sort)}${opt("name", "الاسم", homeState.sort)}${opt("site", "ترتيب الموقع", homeState.sort)}
+      </select>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div id="moreBox"></div>`;
+  const render = () => {
+    const q = homeState.q.trim().toLowerCase();
+    let items = list.filter((s) =>
+      (!q || s.title.toLowerCase().includes(q) || s.slug.includes(q)) &&
+      (!homeState.type || s.type === homeState.type) &&
+      (!homeState.status || s.status === homeState.status));
+    if (homeState.sort === "updated") items = [...items].sort((a, b) => String(b.updated ?? "").localeCompare(String(a.updated ?? "")));
+    if (homeState.sort === "chapters") items = [...items].sort((a, b) => (b.chapterCount ?? -1) - (a.chapterCount ?? -1));
+    if (homeState.sort === "name") items = [...items].sort((a, b) => a.title.localeCompare(b.title, "ar"));
+    const grid = document.getElementById("grid");
+    if (!items.length) {
+      grid.innerHTML = `<p class="empty" style="grid-column:1/-1">${list.length ? "لا توجد نتائج" : "لا توجد بيانات بعد. شغّل: npm run crawl -- all"}</p>`;
+      document.getElementById("moreBox").innerHTML = "";
+      return;
+    }
+    grid.innerHTML = items.slice(0, shown).map((s) => {
+      const last = store.get("last:" + s.slug, null);
+      const meta = s.crawled ? `${nf.format(s.chapterCount)} فصل${s.updated ? " · " + fmtDate(s.updated) : ""}` : "لم تُسحب فصوله بعد";
+      return `<a class="card" href="#/s/${encodeURIComponent(s.slug)}">
+        <div class="cover">${coverImg(s.cover, s.title)}${s.latest ? `<span class="badge">${esc(s.latest)}</span>` : ""}</div>
+        <div class="t">${esc(s.title)}</div>
+        <div class="m">${meta}${last ? ` · قرأت ${esc(last)}` : ""}</div></a>`;
+    }).join("");
+    document.getElementById("moreBox").innerHTML = items.length > shown
+      ? `<button class="more" id="more">عرض المزيد (${nf.format(items.length - shown)})</button>` : "";
+    document.getElementById("more")?.addEventListener("click", () => { shown += 120; render(); });
+  };
+  const update = (k) => (e) => { homeState[k] = e.target.value; shown = 60; store.set("home", homeState); render(); };
+  document.getElementById("q").addEventListener("input", update("q"));
+  for (const k of ["type", "status", "sort"]) document.getElementById(k).addEventListener("change", update(k));
+  render();
+}
+
+async function series(slug) {
+  app.innerHTML = `<p class="note">جاري التحميل…</p>`;
+  const s = await api("/api/series/" + encodeURIComponent(slug));
+  document.title = s.title + " — مكتبة Team-X";
+  const read = new Set(store.get(readKey(slug), []));
+  const last = store.get("last:" + slug, null);
+  let asc = store.get("asc", false);
+  let filter = "";
+  const firstReadable = [...s.chapters].reverse().find((c) => c.pageCount);
+  const latestReadable = s.chapters.find((c) => c.pageCount);
+  const info = [s.type, s.status, s.artist && "الرسام: " + s.artist, s.author && "المؤلف: " + s.author].filter(Boolean);
+  const link = (c) => c ? `#/r/${encodeURIComponent(slug)}/${encodeURIComponent(c.number)}` : "";
+  app.innerHTML = `
+    <p style="margin:14px 0 0"><a class="back" href="#/">→ كل الأعمال</a></p>
+    <section class="series-head">
+      <div>${s.cover ? `<img src="${esc(s.cover)}" alt="${esc(s.title)}" referrerpolicy="no-referrer">` : ""}</div>
+      <div>
+        <h1>${esc(s.title)}</h1>
+        <div class="chips">${info.map((t) => `<span class="chip acc">${esc(t)}</span>`).join("")}${(s.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+        ${s.description ? `<p class="desc">${esc(s.description)}</p>` : ""}
+        <p style="color:var(--muted);font-size:13px;margin:6px 0">${nf.format(s.chapters.length)} فصل${s.chapters.filter((c) => c.locked).length ? ` · ${nf.format(s.chapters.filter((c) => c.locked).length)} مقفل` : ""}${s.crawledAt ? ` · آخر سحب ${fmtDate(s.crawledAt)}` : ""}</p>
+        <div class="actions">
+          ${last && s.chapters.some((c) => String(c.number) === last) ? `<a class="btn" href="#/r/${encodeURIComponent(slug)}/${encodeURIComponent(last)}">أكمل من الفصل ${esc(last)}</a>` : ""}
+          <a class="btn ${last ? "ghost" : ""}" href="${link(firstReadable)}" aria-disabled="${!firstReadable}">من البداية</a>
+          <a class="btn ghost" href="${link(latestReadable)}" aria-disabled="${!latestReadable}">آخر فصل</a>
+          <a class="btn ghost" href="${esc(s.url)}" target="_blank" rel="noreferrer noopener">في الموقع ↗</a>
+        </div>
+      </div>
+    </section>
+    ${s.chapters.length ? `<div class="controls">
+      <input id="cq" type="search" inputmode="numeric" placeholder="رقم أو عنوان الفصل…" aria-label="ابحث في الفصول">
+      <button class="btn ghost" id="order"></button>
+    </div>` : `<p class="note">لم تُسحب فصول هذا العمل بعد. شغّل: npm run crawl -- all --series ${esc(slug)}</p>`}
+    <ul class="chapters" id="chapters"></ul>`;
+  const list = document.getElementById("chapters");
+  const orderBtn = document.getElementById("order");
+  const render = () => {
+    if (!orderBtn) return;
+    orderBtn.textContent = asc ? "الأقدم أولاً ↑" : "الأحدث أولاً ↓";
+    const q = filter.trim().toLowerCase();
+    let items = s.chapters.filter((c) => !q || String(c.number).includes(q) || (c.title || "").toLowerCase().includes(q));
+    if (asc) items = [...items].reverse();
+    list.innerHTML = items.map((c) => {
+      const tags = [
+        c.locked ? `<span class="tag lock">🔒 مقفل</span>` : "",
+        !c.locked && !c.pageCount ? `<span class="tag wait">لم تُسحب صوره</span>` : "",
+        String(c.number) === last ? `<span class="tag last">آخر ما قرأت</span>` : "",
+      ].join("");
+      const inner = `<span class="num">الفصل ${esc(c.number)}</span><span class="ct">${esc(c.title || "")}</span>${tags}<span class="d">${fmtDate(c.date)}</span>`;
+      const cls = read.has(String(c.number)) ? ' class="read"' : "";
+      return c.pageCount ? `<li${cls}><a href="${link(c)}">${inner}</a></li>` : `<li${cls}><div>${inner}</div></li>`;
+    }).join("") || `<li><div class="ct" style="color:var(--muted)">لا يوجد فصل بهذا الرقم</div></li>`;
+  };
+  document.getElementById("cq")?.addEventListener("input", (e) => { filter = e.target.value; render(); });
+  orderBtn?.addEventListener("click", () => { asc = !asc; store.set("asc", asc); render(); });
+  render();
+}
+
+async function reader(slug, number) {
+  app.innerHTML = `<p class="note">جاري التحميل…</p>`;
+  const c = await api(`/api/chapter/${encodeURIComponent(slug)}/${encodeURIComponent(number)}`);
+  document.title = `${c.title} — الفصل ${c.number}`;
+  const to = (n) => n !== undefined ? `#/r/${encodeURIComponent(slug)}/${encodeURIComponent(n)}` : "";
+  const nav = `
+    <a class="btn ghost" href="${to(c.prev)}" aria-disabled="${c.prev === undefined}">→ السابق</a>
+    <a class="btn" href="${to(c.next)}" aria-disabled="${c.next === undefined}">التالي ←</a>`;
+  app.innerHTML = `
+    <div class="reader-bar">
+      <div class="title"><a href="#/s/${encodeURIComponent(slug)}" class="back">${esc(c.title)}</a>
+        <small>الفصل ${esc(c.number)}${c.chapterTitle ? " — " + esc(c.chapterTitle) : ""} · ${nf.format(c.pages.length)} صفحة</small></div>
+      ${nav}
+    </div>
+    <div class="pages" id="pages">${c.locked ? `<p class="note">هذا الفصل مقفل (مدفوع) في الموقع.</p>`
+      : !c.pages.length ? `<p class="note">صور هذا الفصل لم تُسحب بعد. شغّل: npm run crawl -- pages --series ${esc(slug)}</p>` : ""}</div>
+    <div class="end">${nav}</div>`;
+  const box = document.getElementById("pages");
+  c.pages.forEach((src, i) => {
+    const img = new Image();
+    img.alt = `صفحة ${i + 1}`;
+    img.decoding = "async";
+    img.loading = i < 3 ? "eager" : "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => img.classList.add("loaded");
+    img.onerror = () => {
+      const d = document.createElement("div");
+      d.className = "fail";
+      d.textContent = `تعذر تحميل الصفحة ${i + 1}`;
+      img.replaceWith(d);
+    };
+    img.src = src;
+    box.append(img);
+  });
+  if (c.pages.length) markRead(slug, c.number);
+  window.scrollTo(0, 0);
+  onKey = (e) => {
+    if (e.target.closest("input,select")) return;
+    // RTL: left arrow goes forward (next chapter).
+    if (e.key === "ArrowLeft" && c.next !== undefined) location.hash = to(c.next);
+    if (e.key === "ArrowRight" && c.prev !== undefined) location.hash = to(c.prev);
+  };
+}
+
+let onKey = null;
+document.addEventListener("keydown", (e) => onKey?.(e));
+
+async function route() {
+  onKey = null;
+  const [, view, a, b] = location.hash.replace(/^#/, "").split("/").map((p) => p && decodeURIComponent(p));
+  try {
+    if (view === "s" && a) await series(a);
+    else if (view === "r" && a && b) await reader(a, b);
+    else { await home(); return; }
+    window.scrollTo(0, 0);
+  } catch (e) {
+    app.innerHTML = `<p class="note">تعذر الفتح: ${esc(e.message)} — <a class="back" href="#/">الرجوع</a></p>`;
+  }
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
