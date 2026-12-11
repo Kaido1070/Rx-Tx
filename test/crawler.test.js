@@ -6,7 +6,10 @@ import path from "node:path";
 import {
   parseSeriesList, parseChapterCards, parseChapterPages, parseSeriesDetails, lastPageNumber,
 } from "../lib/teamx-catalog.js";
-import { createClient, createStore, crawlSeries, crawlPages, StopCrawl } from "../lib/crawler.js";
+import {
+  createClient, createStore, crawlSeries, crawlPages, crawlSeriesList, findUpdatedSeries, StopCrawl, COOLDOWNS_MS,
+} from "../lib/crawler.js";
+import { parseLatestUpdates } from "../lib/teamx-catalog.js";
 
 const listHtml = `
 <div class="bsx"><a href="https://fareeqx.com/series/fast-break" title="fast break"><img src="https://cdn.fareeqx.com/c1.jpg"></a></div>
@@ -42,6 +45,11 @@ test("chapter cards: numbers, dates, locked, redundant titles dropped", () => {
   assert.equal(cards[2].locked, true);
   assert.equal(cards[0].locked, false);
   assert.match(cards[0].date, /^2026-/);
+
+  // Real locked cards link to "#" and open a buy modal: each must keep its own URL.
+  const lockedCard = (n) => `<div class="chapter-card" data-date="1" data-number="${n}"><a href="#" class="chapter-link" data-bs-toggle="modal" data-bs-target="#buyModel"><span class="status-badge locked"></span></a></div>`;
+  const locked = parseChapterCards(lockedCard(47) + lockedCard(46), "https://fareeqx.com/series/demo");
+  assert.deepEqual(locked.map((c) => [c.url, c.locked]), [["https://fareeqx.com/series/demo/47", true], ["https://fareeqx.com/series/demo/46", true]]);
 });
 
 test("reader keeps every page despite malformed markup, skips promo", () => {
@@ -120,4 +128,80 @@ test("429 is retried, 403 and challenge pages stop the crawl", async () => {
 
   const challenge = createClient({ ...quiet, fetcher: async () => new Response("<title>Just a moment...</title>") });
   await assert.rejects(() => challenge.request("https://fareeqx.com/x"), (e) => e instanceof StopCrawl && e.code === "CHALLENGE");
+});
+
+test("slow-down answers cool off and continue; escalation without Retry-After", async () => {
+  const waits = [];
+  let n = 0;
+  const client = createClient({
+    delayMs: 0, sleep: async (ms) => { waits.push(ms); },
+    fetcher: async () => (++n <= 3 ? new Response("", { status: 503 }) : new Response("ok")),
+  });
+  assert.equal((await client.request("https://fareeqx.com/x")).text, "ok");
+  assert.deepEqual(waits.filter((w) => w >= 1000).map((w) => Math.round(w / 1000) * 1000), COOLDOWNS_MS.slice(0, 3));
+
+  const stubborn = createClient({ delayMs: 0, sleep: async () => {}, rateLimitRetries: 2, fetcher: async () => new Response("", { status: 429 }) });
+  await assert.rejects(() => stubborn.request("https://fareeqx.com/x"), (e) => e instanceof StopCrawl && e.code === "RATE_LIMITED");
+});
+
+test("budget stops cleanly and partial page progress is saved", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rxtx-"));
+  try {
+    const base = "https://fareeqx.com/series/demo";
+    const site = fakeSite({ [base]: card(3) + card(2) + card(1), [`${base}/3`]: readerHtml, [`${base}/2`]: readerHtml, [`${base}/1`]: readerHtml });
+    const store = createStore(dir);
+    const client = createClient({ ...quiet, fetcher: site.fetcher, budget: 3 });
+    await crawlSeries(client, store, "demo");
+    await assert.rejects(() => crawlPages(client, store, "demo"), (e) => e.code === "BUDGET");
+    const saved = await store.readJson("series/demo.json");
+    assert.equal(saved.chapters.filter((c) => c.pages).length, 2);
+
+    // Next "day": a new run finishes only what is missing.
+    const next = createClient({ ...quiet, fetcher: site.fetcher });
+    site.calls.length = 0;
+    await crawlSeries(next, store, "demo", { freshHours: 20 });
+    await crawlPages(next, store, "demo");
+    assert.deepEqual(site.calls, [`${base}/1`], "fresh series skipped, only the missing chapter fetched");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("series archive resumes from the next page after a stop", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rxtx-"));
+  try {
+    const page = (slug, next) => `<div class="bsx"><a href="https://fareeqx.com/series/${slug}" title="${slug}"></a></div>
+      <a class="page-link" href="https://fareeqx.com/series?page=3">3</a>${next ? '<a rel="next" href="#">n</a>' : ""}`;
+    const site = fakeSite({ "https://fareeqx.com/series": page("a", 1), "https://fareeqx.com/series?page=2": page("b", 1), "https://fareeqx.com/series?page=3": page("c", 0) });
+    const store = createStore(dir);
+    await assert.rejects(() => crawlSeriesList(createClient({ ...quiet, fetcher: site.fetcher, budget: 2 }), store), (e) => e.code === "BUDGET");
+    site.calls.length = 0;
+    const list = await crawlSeriesList(createClient({ ...quiet, fetcher: site.fetcher }), store);
+    assert.deepEqual(list.map((s) => s.slug), ["a", "b", "c"]);
+    assert.deepEqual(site.calls, ["https://fareeqx.com/series?page=3"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const feedBox = (slug, items) => `<div class="box"><div class="uta"><div class="info"><a href="https://fareeqx.com/series/${slug}"><h3>${slug}</h3></a><ul>${
+  items.map(([n, locked]) => `<li>${locked ? '<i class="fa fa-lock"></i><a data-bs-target="#buyModel" href="#">' : `<a href="https://fareeqx.com/series/${slug}/${n}">`}الفصل رقم
+ ${n}</a></li>`).join("")}</ul></div></div></div>`;
+
+test("latest feed: only series with unseen or newly unlocked chapters", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rxtx-"));
+  try {
+    const feed = `<div class="last-chapter">${feedBox("demo", [[5, true], [4, false], [3, false]])}${feedBox("old", [[9, false]])}${feedBox("brand-new", [[1, false]])}</div>`;
+    assert.deepEqual(parseLatestUpdates(feed)[0].chapters, [{ number: "5", locked: true }, { number: "4", locked: false }, { number: "3", locked: false }]);
+    const store = createStore(dir);
+    const ch = (number, locked = false) => ({ number, url: `u${number}`, locked });
+    await store.writeJson("series/demo.json", { chapters: [ch("5", true), ch("4", true), ch("3")] });
+    await store.writeJson("series/old.json", { chapters: [ch("9")] });
+    const site = fakeSite({ "https://fareeqx.com/": feed, "https://fareeqx.com/?page=2": `<div class="last-chapter">${feedBox("old", [[9, false]])}</div>` });
+    const updated = await findUpdatedSeries(createClient({ ...quiet, fetcher: site.fetcher }), store);
+    assert.deepEqual(updated.map((u) => [u.slug, u.chapters]), [["demo", ["4"]], ["brand-new", ["1"]]]);
+    assert.equal(site.calls.length, 2, "stops at the first fully known feed page");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
