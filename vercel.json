@@ -1,5 +1,8 @@
 {
   "functions": {
+    "api/relay.js": {
+      "maxDuration": 20
+    },
     "api/check.js": {
       "maxDuration": 30
     },
